@@ -1,103 +1,128 @@
-import Image from "next/image";
+// src/app/page.tsx
 
-export default function Home() {
-  return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
+// In the Next.js App Router, components are Server Components by default.
+// We need interactivity (hooks like useState, onClick events), so we mark this as a Client Component.
+'use client';
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
-        </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
-    </div>
-  );
+// Import necessary hooks and components from React and Next.js.
+import { useState, useEffect, Suspense } from 'react'; // React hooks for state and side-effects.
+import { useRouter, useSearchParams } from 'next/navigation'; // App Router hooks for navigation and URL parameters.
+import styles from './page.module.css'; // CSS Modules for component-scoped styling.
+
+// This is the core interactive part of our page.
+function HomePageContent() {
+    // --- STATE MANAGEMENT ---
+    // 'quotes' state holds the string value from the textarea input.
+    const [quotes, setQuotes] = useState('');
+    // 'isLoading' is a boolean flag to track when an async operation is in progress.
+    // We use it to disable buttons and show feedback to the user.
+    const [isLoading, setIsLoading] = useState(false);
+    // 'status' holds feedback messages (success or error) to display after an operation.
+    const [status, setStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+    
+    // useRouter provides methods to programmatically change routes.
+    const router = useRouter();
+    // useSearchParams provides read-only access to the URL's query string.
+    const searchParams = useSearchParams();
+
+    // --- SIDE EFFECT FOR HANDLING REDIRECTS ---
+    // This effect runs when the component mounts or when searchParams change.
+    // It's used to display the result of the OAuth callback to the user.
+    useEffect(() => {
+        // Get 'status' and 'message' from the URL query parameters.
+        const statusParam = searchParams.get('status');
+        const messageParam = searchParams.get('message');
+
+        // If both parameters exist, it means we've just returned from the backend.
+        if (statusParam && messageParam) {
+            // Update the component's state to display the message.
+            setStatus({
+                type: statusParam as 'success' | 'error',
+                message: messageParam,
+            });
+            // Use router.replace to remove the query parameters from the URL.
+            // This provides a cleaner user experience and prevents the message from reappearing on refresh.
+            router.replace('/', { scroll: false });
+        }
+    }, [searchParams, router]); // Dependency array ensures this runs only when these values change.
+
+    // --- CORE LOGIC FUNCTION ---
+    // This function is called when the user clicks either the "Schedule" or "Delete" button.
+    const startAuthProcess = async (action: 'create' | 'delete') => {
+        // Set UI to loading state.
+        setIsLoading(true);
+        setStatus(null);
+
+        // Prepare data by splitting the textarea content into an array of non-empty strings.
+        const quotesArray = quotes.split('\n').filter(q => q.trim() !== '');
+        
+        // Client-side validation: prevent API call if creating with no quotes.
+        if (action === 'create' && quotesArray.length === 0) {
+            setStatus({ type: 'error', message: 'Please paste at least one quote to schedule.' });
+            setIsLoading(false);
+            return; // Exit function early.
+        }
+
+        // Make a POST request to our backend API route to start the OAuth flow.
+        const response = await fetch('/api/auth-start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            // Send the quotes and the intended action to the server.
+            body: JSON.stringify({ quotes: quotesArray, action }),
+        });
+
+        // If the server responds successfully, it will send back a unique Google authorization URL.
+        if (response.ok) {
+            const { authUrl } = await response.json();
+            // Redirect the user's browser to this URL to grant permission.
+            window.location.href = authUrl;
+        } else {
+            // If the server fails, show an error message.
+            setStatus({ type: 'error', message: 'Failed to start authorization process.' });
+            setIsLoading(false);
+        }
+    };
+
+    // --- RENDERED JSX ---
+    // This is the HTML structure rendered by the component.
+    return (
+        <main className={styles.main}>
+            <h1 className={styles.title}>Daily Quote Scheduler</h1>
+            <p className={styles.description}>Paste quotes to schedule them as daily all-day events in your Google Calendar.</p>
+            <div className={styles.form}>
+                <textarea
+                    value={quotes}
+                    onChange={(e) => setQuotes(e.target.value)}
+                    rows={10}
+                    placeholder="Quote 1...\nQuote 2...\nQuote 3..."
+                    className={styles.textarea}
+                    disabled={isLoading} // Disable input while processing.
+                />
+                <div className={styles.buttonGroup}>
+                    <button onClick={() => startAuthProcess('create')} disabled={isLoading} className={styles.button}>
+                        {isLoading ? 'Processing...' : 'Authorize & Schedule Quotes'}
+                    </button>
+                    <button onClick={() => startAuthProcess('delete')} disabled={isLoading} className={`${styles.button} ${styles.dangerButton}`}>
+                        Delete All Quote Events
+                    </button>
+                </div>
+            </div>
+            {/* Conditionally render the status message box only if 'status' is not null. */}
+            {status && (
+                <div className={`${styles.status} ${status.type === 'success' ? styles.success : styles.error}`}>
+                    {status.message}
+                </div>
+            )}
+        </main>
+    );
+}
+
+// In the App Router, reading search parameters with useSearchParams opts the page into dynamic rendering.
+// Wrapping the component that uses it in <Suspense> is a best practice.
+export default function HomePage() {
+    return (
+        <Suspense fallback={<div>Loading...</div>}>
+            <HomePageContent />
+        </Suspense>
+    );
 }
