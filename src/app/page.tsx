@@ -19,6 +19,8 @@ function HomePageContent() {
     const [isLoading, setIsLoading] = useState(false);
     // 'status' holds feedback messages (success or error) to display after an operation.
     const [status, setStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+    // Track if the user is authorized (logged in)
+    const [isAuthorized, setIsAuthorized] = useState(false);
     
     // useRouter provides methods to programmatically change routes.
     const router = useRouter();
@@ -35,49 +37,59 @@ function HomePageContent() {
 
         // If both parameters exist, it means we've just returned from the backend.
         if (statusParam && messageParam) {
-            // Update the component's state to display the message.
             setStatus({
                 type: statusParam as 'success' | 'error',
                 message: messageParam,
             });
-            // Use router.replace to remove the query parameters from the URL.
-            // This provides a cleaner user experience and prevents the message from reappearing on refresh.
+            // If login was successful, set isAuthorized to true
+            if (statusParam === 'success' && messageParam === 'Authorized') {
+                setIsAuthorized(true);
+            }
             router.replace('/', { scroll: false });
         }
-    }, [searchParams, router]); // Dependency array ensures this runs only when these values change.
+    }, [searchParams, router]);
 
-    // --- CORE LOGIC FUNCTION ---
-    // This function is called when the user clicks either the "Schedule" or "Delete" button.
-    const startAuthProcess = async (action: 'create' | 'delete') => {
-        // Set UI to loading state.
+    // --- LOGIN LOGIC ---
+    // This function is called when the user clicks the "Login" button.
+    const startLoginProcess = async () => {
         setIsLoading(true);
         setStatus(null);
-
-        // Prepare data by splitting the textarea content into an array of non-empty strings.
-        const quotesArray = quotes.split('\n').filter(q => q.trim() !== '');
-        
-        // Client-side validation: prevent API call if creating with no quotes.
-        if (action === 'create' && quotesArray.length === 0) {
-            setStatus({ type: 'error', message: 'Please paste at least one quote to schedule.' });
-            setIsLoading(false);
-            return; // Exit function early.
-        }
-
-        // Make a POST request to our backend API route to start the OAuth flow.
+        // Make a POST request to start the OAuth flow for login only
         const response = await fetch('/api/auth-start', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            // Send the quotes and the intended action to the server.
-            body: JSON.stringify({ quotes: quotesArray, action }),
+            body: JSON.stringify({ quotes: [], action: 'login' }),
         });
-
-        // If the server responds successfully, it will send back a unique Google authorization URL.
         if (response.ok) {
             const { authUrl } = await response.json();
-            // Redirect the user's browser to this URL to grant permission.
             window.location.href = authUrl;
         } else {
-            // If the server fails, show an error message.
+            setStatus({ type: 'error', message: 'Failed to start login process.' });
+            setIsLoading(false);
+        }
+    };
+
+    // --- CORE LOGIC FUNCTION ---
+    // This function is called when the user clicks either the "Schedule" or "Delete" button.
+    const startQuoteAction = async (action: 'create' | 'delete') => {
+        setIsLoading(true);
+        setStatus(null);
+        const quotesArray = quotes.split('\n').filter(q => q.trim() !== '');
+        if (action === 'create' && quotesArray.length === 0) {
+            setStatus({ type: 'error', message: 'Please paste at least one quote to schedule.' });
+            setIsLoading(false);
+            return;
+        }
+        // Make a POST request to our backend API route to schedule or delete quotes
+        const response = await fetch('/api/auth-start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ quotes: quotesArray, action }),
+        });
+        if (response.ok) {
+            const { authUrl } = await response.json();
+            window.location.href = authUrl;
+        } else {
             setStatus({ type: 'error', message: 'Failed to start authorization process.' });
             setIsLoading(false);
         }
@@ -96,13 +108,16 @@ function HomePageContent() {
                     rows={10}
                     placeholder="Quote 1...\nQuote 2...\nQuote 3..."
                     className={styles.textarea}
-                    disabled={isLoading} // Disable input while processing.
+                    disabled={isLoading || !isAuthorized} // Disable input while processing or not logged in.
                 />
                 <div className={styles.buttonGroup}>
-                    <button onClick={() => startAuthProcess('create')} disabled={isLoading} className={styles.button}>
-                        {isLoading ? 'Processing...' : 'Authorize & Schedule Quotes'}
+                    <button onClick={startLoginProcess} disabled={isLoading || isAuthorized} className={styles.button}>
+                        {isLoading ? 'Processing...' : isAuthorized ? 'Logged In' : 'Login'}
                     </button>
-                    <button onClick={() => startAuthProcess('delete')} disabled={isLoading} className={`${styles.button} ${styles.dangerButton}`}>
+                    <button onClick={() => startQuoteAction('create')} disabled={isLoading || !isAuthorized} className={styles.button}>
+                        {isLoading ? 'Processing...' : 'Schedule Quotes'}
+                    </button>
+                    <button onClick={() => startQuoteAction('delete')} disabled={isLoading || !isAuthorized} className={`${styles.button} ${styles.dangerButton}`}>
                         Delete All Quote Events
                     </button>
                 </div>

@@ -33,6 +33,15 @@ export async function GET(req: NextRequest) {
     try {
         const { tokens } = await oAuth2Client.getToken(code);
         oAuth2Client.setCredentials(tokens);
+        // Handle login-only action
+        if (action === 'login') {
+            redirectUrl.searchParams.set('status', 'success');
+            redirectUrl.searchParams.set('message', 'Authorized');
+            const response = NextResponse.redirect(redirectUrl);
+            response.cookies.delete('auth_payload');
+            return response;
+        }
+
         const calendarApiUrl = `https://www.googleapis.com/calendar/v3/calendars/primary/events`;
 
         if (action === 'delete') {
@@ -100,8 +109,14 @@ export async function GET(req: NextRequest) {
         response.cookies.delete('auth_payload');
         return response;
 
-    } catch (error: any) {
-        await sql`INSERT INTO quote_logs (action_type, details) VALUES ('ERROR', ${error.message});`;
+    } catch (error: unknown) {
+        let message = 'Unknown error';
+        if (typeof error === 'object' && error !== null && 'message' in error) {
+            message = String((error as { message?: string }).message);
+        } else if (typeof error === 'string') {
+            message = error;
+        }
+        await sql`INSERT INTO quote_logs (action_type, details) VALUES ('ERROR', ${message});`;
         const errorUrl = new URL('/', req.url);
         errorUrl.searchParams.set('status', 'error');
         errorUrl.searchParams.set('message', 'An error occurred during the process. Please check logs.');
@@ -109,9 +124,20 @@ export async function GET(req: NextRequest) {
     }
 }
 
-async function listQuoteEvents(apiUrl: string, accessToken: string): Promise<any[]> {
+// ...existing code...
+
+interface GoogleCalendarEvent {
+    id: string;
+    description?: string;
+    summary?: string;
+    start?: { date?: string };
+    end?: { date?: string };
+    [key: string]: unknown;
+}
+
+async function listQuoteEvents(apiUrl: string, accessToken: string): Promise<GoogleCalendarEvent[]> {
     const response = await fetch(`${apiUrl}?q=Quote:`, { headers: { 'Authorization': `Bearer ${accessToken}` } });
     if (!response.ok) return [];
     const data = await response.json();
-    return data.items || [];
+    return (data.items as GoogleCalendarEvent[]) || [];
 }

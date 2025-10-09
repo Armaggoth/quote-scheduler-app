@@ -1,0 +1,4 @@
+/* src/app/login/login.module.css */
+@reference "tailwindcss";
+/* Custom styles only. Use Tailwind classes in JSX. */
+/* Example: .customClass { color: red; } */
